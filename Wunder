@@ -1,0 +1,804 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Inline 3-Shaft 6-Speed — Power Flow + 2-Stage Synchro</title>
+  <style>
+    :root{
+      --bg:#0b1020; --panel:#111a33; --ink:#e9eefc; --muted:#aab7e6;
+      --shaft:#c9d3ff; --shaftDim:rgba(201,211,255,.22);
+      --gearDim:rgba(168,182,230,.20);
+      --gearHi:rgba(67,217,163,.22);
+      --syncDim:rgba(255,220,163,.18);
+      --syncHi:rgba(255,220,163,.40);
+      --syncBlock:rgba(255,204,102,.40);
+      --flow:#43d9a3; --flow2:#58b8ff;
+    }
+
+    *{box-sizing:border-box;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial}
+    html, body { height:100%; overscroll-behavior:none; }
+    body{
+      margin:0;
+      background:linear-gradient(180deg,#070b16,var(--bg));
+      color:var(--ink);
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    .wrap{max-width:1180px;margin:0 auto;padding:14px 18px 18px;}
+
+    /* Top app bar */
+    .appbar{
+      position:sticky; top:0; z-index:20;
+      display:flex; justify-content:space-between; align-items:center; gap:10px;
+      padding:10px 10px;
+      border-radius:14px;
+      background:rgba(17,26,51,.92);
+      border:1px solid rgba(255,255,255,.08);
+      box-shadow:0 10px 30px rgba(0,0,0,.25);
+      backdrop-filter: blur(10px);
+      margin-bottom:12px;
+    }
+    .appbar .left{display:flex;flex-direction:column;gap:2px}
+    .appbar h1{margin:0;font-size:18px}
+    .appbar .sub{margin:0;color:var(--muted);font-size:12px;line-height:1.25}
+    .appbar .right{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+    /* Buttons */
+    button{
+      cursor:pointer;
+      border:1px solid rgba(255,255,255,.12);
+      background:rgba(255,255,255,.05);
+      color:var(--ink);
+      border-radius:12px;
+      padding:12px 12px;
+      font-weight:850;
+      font-size:14px;
+      min-height:44px; /* mobile hit target */
+    }
+    button:hover{background:rgba(255,255,255,.09)}
+    button:active{transform:translateY(1px)}
+    button.primary{
+      border-color:rgba(67,217,163,.55);
+      box-shadow:0 0 0 2px rgba(67,217,163,.12) inset;
+    }
+    button.danger{
+      border-color:rgba(255,107,107,.40);
+      box-shadow:0 0 0 2px rgba(255,107,107,.10) inset;
+    }
+    button.active{border-color:rgba(67,217,163,.75);box-shadow:0 0 0 2px rgba(67,217,163,.18) inset}
+
+    /* Layout cards */
+    .grid{display:grid;grid-template-columns:1fr 390px;gap:14px;align-items:start}
+    .card{
+      background:rgba(17,26,51,.9);
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:14px;padding:14px;
+      box-shadow:0 10px 30px rgba(0,0,0,.25)
+    }
+
+    .controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .ctrl{padding:10px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)}
+    .ctrl label{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted);margin-bottom:6px}
+    input[type="range"]{width:100%}
+
+    .btns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    .pill{display:inline-flex;align-items:center;gap:8px;padding:8px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);font-size:12px;color:var(--muted)}
+    .dot{width:10px;height:10px;border-radius:50%}
+    .dot.flow{background:var(--flow)} .dot.dim{background:rgba(255,255,255,.22)} .dot.sync{background:rgba(255,220,163,.85)}
+
+    .kpi{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+    .k{padding:10px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)}
+    .k b{display:block;font-size:12px;color:var(--muted);font-weight:800}
+    .k span{display:block;font-size:18px;margin-top:4px}
+
+    .note{margin-top:10px;padding:10px;border-radius:12px;border:1px dashed rgba(255,255,255,.22);color:var(--muted);line-height:1.35}
+    .small{font-size:12px;color:var(--muted)}
+    svg{width:100%;height:auto;display:block}
+
+    /* Portrait warning (landscape-first) */
+    .rotateWarn{
+      display:none;
+      position:fixed; inset:0; z-index:60;
+      background:rgba(7,11,22,.92);
+      backdrop-filter: blur(10px);
+      align-items:center; justify-content:center;
+      padding:22px;
+      text-align:center;
+    }
+    .rotateCard{
+      max-width:520px;
+      background:rgba(17,26,51,.92);
+      border:1px solid rgba(255,255,255,.10);
+      border-radius:16px;
+      padding:18px;
+      box-shadow:0 10px 30px rgba(0,0,0,.35);
+    }
+    .rotateCard h2{margin:0 0 8px;font-size:18px}
+    .rotateCard p{margin:0;color:var(--muted);line-height:1.35}
+
+    /* Touch hints overlay */
+    .overlay{
+      position:fixed; inset:0; z-index:70;
+      background:rgba(7,11,22,.82);
+      backdrop-filter: blur(10px);
+      display:none;
+      align-items:center; justify-content:center;
+      padding:22px;
+    }
+    .overlay .panel{
+      max-width:720px;
+      background:rgba(17,26,51,.94);
+      border:1px solid rgba(255,255,255,.10);
+      border-radius:16px;
+      padding:16px;
+      box-shadow:0 10px 30px rgba(0,0,0,.35);
+    }
+    .overlay h2{margin:0 0 8px;font-size:18px}
+    .overlay ul{margin:10px 0 0 18px;color:var(--muted);line-height:1.45}
+    .overlay .actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-top:14px}
+    .kbd{
+      display:inline-block; padding:2px 8px; border-radius:999px;
+      border:1px solid rgba(255,255,255,.16);
+      background:rgba(255,255,255,.06);
+      color:var(--ink);
+      font-weight:800; font-size:12px;
+      vertical-align:middle;
+    }
+
+    /* Mobile responsive */
+    @media (max-width:980px){ .grid{grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+
+<div class="rotateWarn" id="rotateWarn" aria-hidden="true">
+  <div class="rotateCard">
+    <h2>Rotate to Landscape</h2>
+    <p>This lesson is designed for a wide “inside view” transmission diagram. Rotate your phone sideways for the best experience.</p>
+    <div style="height:12px"></div>
+    <button class="primary" id="rotateDismiss">Continue anyway</button>
+  </div>
+</div>
+
+<div class="overlay" id="hints" aria-hidden="true">
+  <div class="panel">
+    <h2>Quick touch hints</h2>
+    <ul>
+      <li>Tap <span class="kbd">Engine</span> ON and <span class="kbd">Clutch</span> ENGAGED.</li>
+      <li>Pick a gear (1–6). Watch: <b>sync phase</b> → <b>engage</b> → power flow highlights.</li>
+      <li>Use the <b>Input RPM</b> slider to speed up/slow down the animation.</li>
+      <li>Tap <span class="kbd">Full Screen</span> for a “projector mode”. (We’ll try to lock landscape.)</li>
+      <li><b>Reset</b> is press-and-hold so you won’t hit it accidentally.</li>
+    </ul>
+    <div class="actions">
+      <button id="hideHints" class="primary">Got it</button>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="appbar">
+    <div class="left">
+      <h1>Inline 3-Shaft 6-Speed (Power Flow)</h1>
+      <p class="sub">2-stage synchronizer: sync → engage. Best in landscape.</p>
+    </div>
+    <div class="right">
+      <button id="fsBtn" class="primary">Full Screen</button>
+      <button id="hintsBtn">Touch Hints</button>
+      <button id="resetBtn" class="danger" title="Press and hold to reset">Hold to Reset</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <svg id="svg" viewBox="0 0 1040 520" aria-label="Inline 3-shaft transmission diagram">
+        <defs>
+          <linearGradient id="flowgrad" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stop-color="var(--flow)"></stop>
+            <stop offset="1" stop-color="var(--flow2)"></stop>
+          </linearGradient>
+        </defs>
+
+        <rect x="18" y="18" width="1004" height="484" rx="22"
+              fill="rgba(255,255,255,.03)" stroke="rgba(255,255,255,.10)" />
+
+        <g fill="rgba(170,183,230,.95)" font-weight="900" font-size="18">
+          <text x="40" y="64">INPUT + OUTPUT (COAXIAL)</text>
+          <text x="40" y="302">COUNTERSHAFT</text>
+        </g>
+
+        <!-- Engine + clutch -->
+        <g>
+          <rect x="60" y="110" width="140" height="56" rx="14"
+                fill="rgba(255,255,255,.04)" stroke="rgba(255,255,255,.12)"/>
+          <text x="130" y="145" text-anchor="middle" font-weight="950"
+                fill="rgba(233,238,252,.9)">ENGINE</text>
+
+          <line id="clutch_link" x1="200" y1="138" x2="250" y2="138"
+                stroke="rgba(255,255,255,.20)" stroke-width="12" stroke-linecap="round"/>
+          <text x="225" y="98" text-anchor="middle" font-size="14"
+                fill="rgba(170,183,230,.95)" font-weight="800">CLUTCH</text>
+        </g>
+
+        <!-- Shafts -->
+        <g id="shafts">
+          <line id="shaft_main" x1="250" y1="138" x2="980" y2="138"
+                stroke="var(--shaftDim)" stroke-width="18" stroke-linecap="round"/>
+          <line id="shaft_cs" x1="250" y1="330" x2="980" y2="330"
+                stroke="var(--shaftDim)" stroke-width="18" stroke-linecap="round"/>
+        </g>
+
+        <!-- Constant mesh drive pair -->
+        <g id="drivePair">
+          <circle id="g_drive_in" cx="310" cy="138" r="28"
+                  fill="var(--gearDim)" stroke="rgba(255,255,255,.10)" stroke-width="3"/>
+          <circle id="g_drive_cs" cx="310" cy="330" r="46"
+                  fill="var(--gearDim)" stroke="rgba(255,255,255,.10)" stroke-width="3"/>
+          <line x1="310" y1="166" x2="310" y2="284" stroke="rgba(255,255,255,.10)"
+                stroke-width="9" stroke-linecap="round"/>
+          <text x="310" y="250" text-anchor="middle" font-size="13"
+                fill="rgba(170,183,230,.95)" font-weight="800">constant mesh</text>
+        </g>
+
+        <!-- Gearsets -->
+        <g id="gearsets" font-weight="950" font-size="16" fill="rgba(233,238,252,.92)">
+          <g class="set" data-gear="1" data-x="430">
+            <circle class="out" cx="430" cy="138" r="28" fill="var(--gearDim)" stroke="rgba(255,255,255,.10)" stroke-width="3"/>
+            <circle class="cs"  cx="430" cy="330" r="48" fill="var(--gearDim)" stroke="rgba(255,255,255,.10)" stroke-width="3"/>
+            <line class="mesh" x1="430" y1="186" x2="430" y2="282" stroke="rgba(255,255,255,.10)" stroke-width="9" stroke-linecap="round"/>
+            <text x="430" y="430" text-anchor="middle">1</text>
+          </g>
+          <g class="set" data-gear="2" data-x="540">
+            <circle class="out" cx="540" cy="138" r="32" fill="var(--gearDim)" stroke="rgba(255,255,255,.10)" stroke-width="3"/>
+            <circle class="cs"  cx="540" cy="330" r="44" fill="var(--gearDim)" stroke="rgba(255,255,255,.10)" stroke-width="3"/>
+            <line class="mesh" x1="540" y1="190" x2="540" y2="286" stroke="rgba(255,255,255,.10)" stroke-width="9" stroke-linecap="round"/>
+            <text x="540" y="430" text-anchor="middle">2</text>
+          </g>
+          <g class="set" data-gear="3" data-x="650">
+            <circle class="out" cx="650" cy="138" r="36" fill="var(--gearDim)" stroke="rgba(255,255,255,.10)" stroke-width="3"/>
+            <circle class="cs"  cx="650" cy="330" r="40" fill="var(--gearDim)" stroke="rgba(255,255,255,.10)" stroke-width="3"/>
+            <line class="mesh" x1="650" y1="194" x2="650" y2="290" stroke="rgba(255,255,255,.10)" stroke-width="9" stroke-linecap="round"/>
+            <text x="650" y="430" text-anchor="middle">3</text>
+          </g>
+          <g class="set" data-gear="4" data-x="760">
+            <circle class="out" cx="760" cy="138" r="40" fill="var(--gearDim)" stroke="rgba(255,255,255,.10)" stroke-width="3"/>
+            <circle class="cs"  cx="760" cy="330" r="36" fill="var(--gearDim)" stroke="rgba(255,255,255,.10)" stroke-width="3"/>
+            <line class="mesh" x1="760" y1="198" x2="760" y2="294" stroke="rgba(255,255,255,.10)" stroke-width="9" stroke-linecap="round"/>
+            <text x="760" y="430" text-anchor="middle">4</text>
+          </g>
+          <g class="set" data-gear="5" data-x="870">
+            <circle class="out" cx="870" cy="138" r="44" fill="var(--gearDim)" stroke="rgba(255,255,255,.10)" stroke-width="3"/>
+            <circle class="cs"  cx="870" cy="330" r="32" fill="var(--gearDim)" stroke="rgba(255,255,255,.10)" stroke-width="3"/>
+            <line class="mesh" x1="870" y1="202" x2="870" y2="298" stroke="rgba(255,255,255,.10)" stroke-width="9" stroke-linecap="round"/>
+            <text x="870" y="430" text-anchor="middle">5</text>
+          </g>
+          <g class="set" data-gear="6" data-x="960">
+            <circle class="out" cx="960" cy="138" r="46" fill="var(--gearDim)" stroke="rgba(255,255,255,.10)" stroke-width="3"/>
+            <circle class="cs"  cx="960" cy="330" r="28" fill="var(--gearDim)" stroke="rgba(255,255,255,.10)" stroke-width="3"/>
+            <line class="mesh" x1="960" y1="204" x2="960" y2="300" stroke="rgba(255,255,255,.10)" stroke-width="9" stroke-linecap="round"/>
+            <text x="960" y="430" text-anchor="middle">6</text>
+          </g>
+        </g>
+
+        <!-- Synchronizers -->
+        <g id="syncros">
+          <g class="sync" data-group="12" data-center="485">
+            <rect class="hub" x="468" y="110" width="34" height="56" rx="10"
+                  fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.14)" stroke-width="2"/>
+            <circle class="ringL" cx="452" cy="138" r="11" fill="rgba(255,204,102,.16)" stroke="rgba(255,204,102,.28)" stroke-width="2"/>
+            <circle class="ringR" cx="518" cy="138" r="11" fill="rgba(255,204,102,.16)" stroke="rgba(255,204,102,.28)" stroke-width="2"/>
+            <rect class="sleeve" id="sleeve12" x="452" y="102" width="66" height="72" rx="14"
+                  fill="var(--syncDim)" stroke="rgba(255,255,255,.14)" stroke-width="3"/>
+            <text x="485" y="92" text-anchor="middle" font-size="13" font-weight="950"
+                  fill="rgba(170,183,230,.95)">SYNC 1–2</text>
+          </g>
+
+          <g class="sync" data-group="34" data-center="705">
+            <rect class="hub" x="688" y="110" width="34" height="56" rx="10"
+                  fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.14)" stroke-width="2"/>
+            <circle class="ringL" cx="672" cy="138" r="11" fill="rgba(255,204,102,.16)" stroke="rgba(255,204,102,.28)" stroke-width="2"/>
+            <circle class="ringR" cx="738" cy="138" r="11" fill="rgba(255,204,102,.16)" stroke="rgba(255,204,102,.28)" stroke-width="2"/>
+            <rect class="sleeve" id="sleeve34" x="672" y="102" width="66" height="72" rx="14"
+                  fill="var(--syncDim)" stroke="rgba(255,255,255,.14)" stroke-width="3"/>
+            <text x="705" y="92" text-anchor="middle" font-size="13" font-weight="950"
+                  fill="rgba(170,183,230,.95)">SYNC 3–4</text>
+          </g>
+
+          <g class="sync" data-group="56" data-center="915">
+            <rect class="hub" x="898" y="110" width="34" height="56" rx="10"
+                  fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.14)" stroke-width="2"/>
+            <circle class="ringL" cx="882" cy="138" r="11" fill="rgba(255,204,102,.16)" stroke="rgba(255,204,102,.28)" stroke-width="2"/>
+            <circle class="ringR" cx="948" cy="138" r="11" fill="rgba(255,204,102,.16)" stroke="rgba(255,204,102,.28)" stroke-width="2"/>
+            <rect class="sleeve" id="sleeve56" x="882" y="102" width="66" height="72" rx="14"
+                  fill="var(--syncDim)" stroke="rgba(255,255,255,.14)" stroke-width="3"/>
+            <text x="915" y="92" text-anchor="middle" font-size="13" font-weight="950"
+                  fill="rgba(170,183,230,.95)">SYNC 5–6</text>
+          </g>
+        </g>
+
+        <!-- Output -->
+        <g>
+          <rect x="980" y="110" width="40" height="56" rx="12"
+                fill="rgba(255,255,255,.04)" stroke="rgba(255,255,255,.12)"/>
+          <text x="1000" y="145" text-anchor="middle" font-size="12" font-weight="950"
+                fill="rgba(170,183,230,.95)">OUT</text>
+        </g>
+
+        <!-- Flow paths -->
+        <g id="flow" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path id="p_eng" d="M200 138 L250 138" stroke="rgba(255,255,255,0)" stroke-width="12"/>
+          <path id="p_main_to_drive" d="M250 138 L310 138" stroke="rgba(255,255,255,0)" stroke-width="12"/>
+          <path id="p_down_drive" d="M310 138 L310 330" stroke="rgba(255,255,255,0)" stroke-width="12"/>
+          <path id="p_cs_to_sel" d="M310 330 L430 330" stroke="rgba(255,255,255,0)" stroke-width="12"/>
+          <path id="p_mesh_up" d="M430 330 L430 138" stroke="rgba(255,255,255,0)" stroke-width="12"/>
+          <path id="p_main_out" d="M430 138 L980 138" stroke="rgba(255,255,255,0)" stroke-width="12"/>
+        </g>
+      </svg>
+
+      <div class="row" style="margin-top:10px">
+        <span class="pill"><span class="dot flow"></span>Power flow</span>
+        <span class="pill"><span class="dot sync"></span>Sync + engage</span>
+        <span class="pill"><span class="dot dim"></span>Inactive</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">
+        <div class="pill"><span class="dot dim" id="engineDot"></span><span>Engine: <b id="engineTxt">OFF</b></span></div>
+        <div class="pill"><span>Gear: <b id="gearTxt">N</b></span></div>
+      </div>
+
+      <div class="controls">
+        <div class="ctrl" style="grid-column:1 / -1">
+          <label><span>Input RPM</span><span id="rpmTxt">0</span></label>
+          <input id="rpm" type="range" min="0" max="6000" value="0" />
+          <div class="small" style="margin-top:6px">Animation speed + simplified RPM display.</div>
+        </div>
+
+        <div class="ctrl">
+          <label><span>Clutch</span><span id="clutchTxt">Disengaged</span></label>
+          <button id="clutchBtn">Toggle</button>
+        </div>
+
+        <div class="ctrl">
+          <label><span>Engine</span><span id="engStateTxt">Off</span></label>
+          <button id="engineBtn">Toggle</button>
+        </div>
+
+        <div class="ctrl" style="grid-column:1 / -1">
+          <label><span>Shift speed</span><span id="shiftTxt">Normal</span></label>
+          <input id="shift" type="range" min="0.6" max="2.0" step="0.05" value="1.0" />
+          <div class="small" style="margin-top:6px">Higher = faster sleeve movement.</div>
+        </div>
+      </div>
+
+      <div style="height:10px"></div>
+
+      <div class="ctrl">
+        <label><span>Select gear</span><span class="small">N / 1–6</span></label>
+        <div class="btns" id="gearBtns"></div>
+        <div class="small" style="margin-top:8px">
+          <b>2-stage sync:</b> sleeve moves to blocker ring (sync phase), pauses briefly, then moves into full dog engagement.
+        </div>
+      </div>
+
+      <div class="kpi">
+        <div class="k"><b>Countershaft</b><span id="csTxt">0 rpm</span></div>
+        <div class="k"><b>Output shaft</b><span id="outTxt">0 rpm</span></div>
+      </div>
+
+      <div class="note" id="note">
+        Turn engine ON, engage clutch, then select a gear. Watch: sync phase → engage → power flow.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ---------- Core teaching model ----------
+  const ratios = { "N": 0, "1": 3.60, "2": 2.19, "3": 1.41, "4": 1.12, "5": 0.92, "6": 0.76 };
+  const finalDrive = 4.10;
+
+  const state = {
+    engineOn: false,
+    clutchEngaged: false,
+    gear: "N",
+    rpmIn: 0,
+    shiftSpeed: 1.0,
+    engageState: "none", // "none" | "syncing" | "engaged"
+    pendingGear: null,
+    syncTimer: 0
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const clamp = (x,a,b)=>Math.max(a,Math.min(b,x));
+
+  const rpm = $("rpm"), rpmTxt = $("rpmTxt");
+  const shift = $("shift"), shiftTxt = $("shiftTxt");
+  const clutchBtn = $("clutchBtn"), clutchTxt = $("clutchTxt");
+  const engineBtn = $("engineBtn"), engStateTxt = $("engStateTxt");
+  const engineDot = $("engineDot"), engineTxt = $("engineTxt");
+  const gearTxt = $("gearTxt");
+  const gearBtns = $("gearBtns");
+  const note = $("note");
+
+  const shaft_main = $("shaft_main");
+  const shaft_cs = $("shaft_cs");
+  const clutch_link = $("clutch_link");
+  const g_drive_in = $("g_drive_in");
+  const g_drive_cs = $("g_drive_cs");
+
+  const sets = [...document.querySelectorAll(".set")];
+  const sleeve12 = $("sleeve12");
+  const sleeve34 = $("sleeve34");
+  const sleeve56 = $("sleeve56");
+
+  const p_eng = $("p_eng");
+  const p_main_to_drive = $("p_main_to_drive");
+  const p_down_drive = $("p_down_drive");
+  const p_cs_to_sel = $("p_cs_to_sel");
+  const p_mesh_up = $("p_mesh_up");
+  const p_main_out = $("p_main_out");
+  const flowPaths = [p_eng,p_main_to_drive,p_down_drive,p_cs_to_sel,p_mesh_up,p_main_out];
+
+  const csTxt = $("csTxt"), outTxt = $("outTxt");
+
+  flowPaths.forEach(p=>{
+    p.style.strokeDasharray = "18 14";
+    p.style.strokeDashoffset = "0";
+  });
+
+  const gearX = {};
+  sets.forEach(s => gearX[s.dataset.gear] = +s.dataset.x);
+
+  const sleeveCenters = { "12": 485, "34": 705, "56": 915 };
+  const sleeveMap = {
+    "1": { el: sleeve12, key:"12" },
+    "2": { el: sleeve12, key:"12" },
+    "3": { el: sleeve34, key:"34" },
+    "4": { el: sleeve34, key:"34" },
+    "5": { el: sleeve56, key:"56" },
+    "6": { el: sleeve56, key:"56" }
+  };
+
+  function sleeveTravel(centerX, targetX){
+    const full = clamp(targetX - centerX, -70, 70);
+    return { sync: full * 0.72, engage: full };
+  }
+
+  function resetSleeves(){
+    [sleeve12,sleeve34,sleeve56].forEach(el=>{
+      el.style.transition = "transform 180ms ease";
+      el.style.transform = "translateX(0px)";
+      el.style.fill = "var(--syncDim)";
+      el.style.stroke = "rgba(255,255,255,.14)";
+    });
+  }
+
+  function setSleevePhase(gear, phase){
+    resetSleeves();
+    if (gear === "N") return;
+    const m = sleeveMap[gear];
+    if (!m) return;
+
+    const center = sleeveCenters[m.key];
+    const target = gearX[gear];
+    const { sync, engage } = sleeveTravel(center, target);
+    const el = m.el;
+
+    if (phase === "syncing") {
+      el.style.fill = "var(--syncBlock)";
+      el.style.stroke = "rgba(255,204,102,.65)";
+      el.style.transition = `transform ${Math.round(220/state.shiftSpeed)}ms ease`;
+      el.style.transform = `translateX(${sync}px)`;
+    } else if (phase === "engaged") {
+      el.style.fill = "var(--syncHi)";
+      el.style.stroke = "rgba(255,220,163,.65)";
+      el.style.transition = `transform ${Math.round(140/state.shiftSpeed)}ms cubic-bezier(.2,.9,.2,1)`;
+      el.style.transform = `translateX(${engage}px)`;
+    }
+  }
+
+  // Gear buttons
+  const gears = ["N","1","2","3","4","5","6"];
+  for (const g of gears) {
+    const b = document.createElement("button");
+    b.textContent = g;
+    b.dataset.gear = g;
+    b.onclick = () => requestGear(g);
+    gearBtns.appendChild(b);
+  }
+
+  function requestGear(g){
+    if (g === "N") {
+      state.gear = "N";
+      state.engageState = "none";
+      state.pendingGear = null;
+      state.syncTimer = 0;
+      resetSleeves();
+      render();
+      return;
+    }
+
+    state.pendingGear = g;
+    state.engageState = "syncing";
+    state.syncTimer = (0.22 / state.shiftSpeed) + (0.12 / state.shiftSpeed);
+    state.gear = g;
+    render();
+    setSleevePhase(g, "syncing");
+  }
+
+  function render(){
+    rpmTxt.textContent = `${state.rpmIn|0}`;
+    clutchTxt.textContent = state.clutchEngaged ? "Engaged" : "Disengaged";
+    engStateTxt.textContent = state.engineOn ? "On" : "Off";
+    engineTxt.textContent = state.engineOn ? "ON" : "OFF";
+    gearTxt.textContent = state.gear;
+
+    engineDot.className = "dot " + (state.engineOn ? "flow" : "dim");
+
+    const shiftLabel =
+      state.shiftSpeed < 0.9 ? "Slow" :
+      state.shiftSpeed > 1.4 ? "Fast" : "Normal";
+    shiftTxt.textContent = shiftLabel;
+
+    [...gearBtns.querySelectorAll("button")].forEach(b => b.classList.toggle("active", b.dataset.gear === state.gear));
+
+    const inputSpins = state.engineOn && state.clutchEngaged && state.rpmIn > 50;
+    const csSpins = inputSpins;
+
+    const ratio = ratios[state.gear] || 0;
+    const outLocked = (state.engageState === "engaged") && (state.gear !== "N");
+    const outSpins = csSpins && outLocked && ratio > 0;
+
+    const csRpm = csSpins ? Math.round(state.rpmIn * 0.62) : 0;
+    const outRpm = outSpins ? Math.round(state.rpmIn / (ratio * finalDrive)) : 0;
+    csTxt.textContent = `${csRpm} rpm`;
+    outTxt.textContent = `${outRpm} rpm`;
+
+    shaft_main.style.stroke = inputSpins ? "var(--shaft)" : "var(--shaftDim)";
+    shaft_cs.style.stroke = csSpins ? "var(--shaft)" : "var(--shaftDim)";
+    clutch_link.style.stroke = state.clutchEngaged ? "rgba(67,217,163,.85)" : "rgba(255,255,255,.20)";
+
+    g_drive_in.style.fill = inputSpins ? "var(--gearHi)" : "var(--gearDim)";
+    g_drive_cs.style.fill = csSpins ? "var(--gearHi)" : "var(--gearDim)";
+
+    sets.forEach(s=>{
+      const isSel = (s.dataset.gear === state.gear) && state.gear !== "N";
+      const phase = state.engageState;
+      const alpha = (!isSel) ? 0 : (phase === "engaged" ? 1.0 : (phase === "syncing" ? 0.65 : 0.35));
+      s.querySelector(".cs").style.fill  = isSel && csSpins ? `rgba(67,217,163,${0.10 + 0.12*alpha})` : "var(--gearDim)";
+      s.querySelector(".out").style.fill = isSel ? `rgba(67,217,163,${0.08 + 0.14*alpha})` : "var(--gearDim)";
+      s.querySelector(".mesh").style.stroke = isSel ? `rgba(67,217,163,${0.20 + 0.45*alpha})` : "rgba(255,255,255,.10)";
+    });
+
+    const x = gearX[state.gear] || gearX["1"];
+    p_cs_to_sel.setAttribute("d", `M310 330 L${x} 330`);
+    p_mesh_up.setAttribute("d", `M${x} 330 L${x} 138`);
+    p_main_out.setAttribute("d", `M${x} 138 L980 138`);
+
+    const on = (p, yes) => p.style.stroke = yes ? "url(#flowgrad)" : "rgba(255,255,255,0)";
+    on(p_eng, inputSpins);
+    on(p_main_to_drive, inputSpins);
+    on(p_down_drive, inputSpins);
+    on(p_cs_to_sel, inputSpins && state.gear !== "N" && outLocked);
+    on(p_mesh_up, inputSpins && state.gear !== "N" && outLocked);
+    on(p_main_out, inputSpins && state.gear !== "N" && outLocked);
+
+    if (!state.engineOn) {
+      note.innerHTML = "Turn <b>Engine ON</b> to animate rotation.";
+    } else if (!state.clutchEngaged) {
+      note.innerHTML = "Engage the <b>clutch</b> to connect engine torque to the shafts.";
+    } else if (state.gear === "N") {
+      note.innerHTML = "In <b>Neutral</b>, the countershaft spins (constant mesh), but no gear is locked to the output shaft.";
+    } else if (state.engageState === "syncing") {
+      note.innerHTML = `Selecting <b>Gear ${state.gear}</b>: <b>sync phase</b> (cone friction) aligning speeds…`;
+    } else if (state.engageState === "engaged") {
+      note.innerHTML = `Gear <b>${state.gear}</b> engaged: sleeve locked on dog teeth → <b>power flow highlighted</b>.`;
+    } else {
+      note.innerHTML = "Select a gear to see sync → engage.";
+    }
+  }
+
+  // Loop: dash movement + sync timer
+  let last = performance.now();
+  function loop(now){
+    const dt = (now-last)/1000;
+    last = now;
+
+    const dashSpeed = (state.engineOn && state.clutchEngaged)
+      ? (130 * clamp(state.rpmIn/6000, 0, 1) * dt)
+      : 0;
+
+    flowPaths.forEach(p=>{
+      const cur = parseFloat(p.style.strokeDashoffset || "0");
+      p.style.strokeDashoffset = (cur - dashSpeed).toString();
+    });
+
+    if (state.engageState === "syncing") {
+      state.syncTimer -= dt;
+      if (state.syncTimer <= 0) {
+        state.engageState = "engaged";
+        setSleevePhase(state.pendingGear || state.gear, "engaged");
+        state.pendingGear = null;
+        render();
+      }
+    }
+
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // Controls
+  rpm.oninput = () => { state.rpmIn = +rpm.value; render(); };
+  shift.oninput = () => { state.shiftSpeed = +shift.value; render(); };
+
+  engineBtn.onclick = () => {
+    state.engineOn = !state.engineOn;
+    if (!state.engineOn) { state.rpmIn = 0; rpm.value = 0; }
+    render();
+  };
+
+  clutchBtn.onclick = () => {
+    state.clutchEngaged = !state.clutchEngaged;
+    render();
+  };
+
+  // ---------- Full screen + landscape lock ----------
+  const fsBtn = $("fsBtn");
+  const hintsBtn = $("hintsBtn");
+  const hints = $("hints");
+  const hideHints = $("hideHints");
+
+  async function tryLockLandscape(){
+    // Works best after entering fullscreen, and only on some browsers/devices.
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock("landscape");
+      }
+    } catch (_) {
+      // silently ignore (Safari iOS often blocks)
+    }
+  }
+
+  function isFullscreen(){
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  async function enterFullscreen(){
+    const el = document.documentElement;
+    try {
+      if (el.requestFullscreen) await el.requestFullscreen();
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    } catch (_) {}
+    await tryLockLandscape();
+    updateFsBtn();
+  }
+
+  async function exitFullscreen(){
+    try{
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } catch (_) {}
+    updateFsBtn();
+  }
+
+  function updateFsBtn(){
+    fsBtn.textContent = isFullscreen() ? "Exit Full Screen" : "Full Screen";
+  }
+
+  fsBtn.onclick = () => isFullscreen() ? exitFullscreen() : enterFullscreen();
+  document.addEventListener("fullscreenchange", updateFsBtn);
+  document.addEventListener("webkitfullscreenchange", updateFsBtn);
+
+  // ---------- Touch hints ----------
+  function showHints(){ hints.style.display = "flex"; hints.setAttribute("aria-hidden","false"); }
+  function hideHintsNow(){ hints.style.display = "none"; hints.setAttribute("aria-hidden","true"); }
+
+  hintsBtn.onclick = showHints;
+  hideHints.onclick = () => {
+    localStorage.setItem("tt_hints_dismissed","1");
+    hideHintsNow();
+  };
+  hints.addEventListener("click", (e)=>{ if (e.target === hints) hideHintsNow(); });
+
+  // show once for new users
+  if (!localStorage.getItem("tt_hints_dismissed")) {
+    // small delay so it doesn't feel like a "page flash"
+    setTimeout(showHints, 450);
+  }
+
+  // ---------- Landscape-first banner ----------
+  const rotateWarn = $("rotateWarn");
+  const rotateDismiss = $("rotateDismiss");
+  let rotateDismissed = false;
+
+  function shouldWarnPortrait(){
+    // Don't nag if user dismissed, or if device is "desktop-ish"
+    const isMobile = matchMedia("(max-width: 980px)").matches;
+    if (!isMobile) return false;
+    return !rotateDismissed && window.matchMedia("(orientation: portrait)").matches;
+  }
+
+  function updateRotateWarn(){
+    rotateWarn.style.display = shouldWarnPortrait() ? "flex" : "none";
+  }
+  rotateDismiss.onclick = () => { rotateDismissed = true; updateRotateWarn(); };
+  window.addEventListener("resize", updateRotateWarn);
+  window.addEventListener("orientationchange", updateRotateWarn);
+  setTimeout(updateRotateWarn, 250);
+
+  // ---------- Student-safe reset (press-and-hold) ----------
+  const resetBtn = $("resetBtn");
+  const HOLD_MS = 1200;
+  let holdTimer = null;
+  let holdStart = 0;
+
+  function setResetLabel(msLeft){
+    const s = (msLeft/1000).toFixed(1);
+    resetBtn.textContent = msLeft > 0 ? `Hold… ${s}s` : "Hold to Reset";
+  }
+
+  function doReset(){
+    // Safe default: return to a known starting state
+    state.engineOn = false;
+    state.clutchEngaged = false;
+    state.gear = "N";
+    state.rpmIn = 0;
+    state.shiftSpeed = 1.0;
+    state.engageState = "none";
+    state.pendingGear = null;
+    state.syncTimer = 0;
+
+    rpm.value = 0;
+    shift.value = 1.0;
+    resetSleeves();
+    render();
+
+    resetBtn.textContent = "Reset ✓";
+    setTimeout(()=> resetBtn.textContent = "Hold to Reset", 850);
+  }
+
+  function startHold(){
+    if (holdTimer) return;
+    holdStart = performance.now();
+    resetBtn.classList.add("active");
+    const tick = () => {
+      const elapsed = performance.now() - holdStart;
+      const left = Math.max(0, HOLD_MS - elapsed);
+      setResetLabel(left);
+      if (elapsed >= HOLD_MS) {
+        stopHold(true);
+        doReset();
+        return;
+      }
+      holdTimer = requestAnimationFrame(tick);
+    };
+    holdTimer = requestAnimationFrame(tick);
+  }
+
+  function stopHold(cancel){
+    if (holdTimer) cancelAnimationFrame(holdTimer);
+    holdTimer = null;
+    resetBtn.classList.remove("active");
+    if (cancel) setResetLabel(0);
+  }
+
+  // pointer events cover mouse + touch
+  resetBtn.addEventListener("pointerdown", (e)=>{ e.preventDefault(); startHold(); });
+  resetBtn.addEventListener("pointerup",   ()=> stopHold(true));
+  resetBtn.addEventListener("pointercancel",()=> stopHold(true));
+  resetBtn.addEventListener("pointerleave", ()=> stopHold(true));
+
+  // init
+  resetSleeves();
+  render();
+  updateFsBtn();
+})();
+</script>
+</body>
+</html>
